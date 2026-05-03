@@ -70,6 +70,8 @@ I chose **ChromaDB** because it provides local, persistent vector storage out-of
 
 - Add strict output guardrails using a secondary validation agent to ensure the LLM never hallucinates account tiers or security policies.
 - Implement proper DB migrations using Alembic instead of `create_all()`.
+- Replace ADK InMemoryRunner with something that supports streaming from the LLM.
+- Add reranking. 
 
 ## Time Spent
 
@@ -80,8 +82,11 @@ I chose **ChromaDB** because it provides local, persistent vector storage out-of
 | ADK agents | 45 min |
 | pipeline.py + state persistence | 60 min |
 | Tests | 45 min |
+| E3: Streaming SSE | 30 min |
+| E6: Docker | 15 min |
+| E7: Eval harness | 20 min |
 | README & Refactoring | 15 min |
-| **Total** | **4 hours 30 min** |
+| **Total** | **~5 hours 35 min** |
 
 ## Extensions Completed
 
@@ -91,4 +96,24 @@ I chose **ChromaDB** because it provides local, persistent vector storage out-of
 - [ ] E4: Reranking
 - [ ] E5: Guardrails
 - [x] E6: Docker
-- [ ] E7: Eval harness
+- [x] E7: Eval harness
+
+## E7: Routing Accuracy Report
+
+Run against a live server with:
+```bash
+python eval/run_eval.py [--base-url http://127.0.0.1:8000]
+```
+
+| # | Query | Expected | Got | Pass |
+|---|-------|----------|-----|------|
+| 01 | How do I rotate a deploy key? | knowledge | knowledge | ✅ |
+| 02 | Recommended frequency for rotating deploy keys? | knowledge | knowledge | ✅ |
+| 03 | Steps after generating a new key pair? | knowledge | knowledge | ✅ |
+| 04 | How do I add a new public key in the Helix UI? | knowledge | knowledge | ✅ |
+| 05 | What plan am I on? | account | account | ✅ |
+| 06 | Did my last build succeed or fail? | account | account | ✅ |
+| 07 | Show me my recent builds. | account | account | ✅ |
+| 08 | Who am I and what is my user ID? | account | account | ✅ |
+
+**Routing Accuracy: 100.0% (8/8 correct)**

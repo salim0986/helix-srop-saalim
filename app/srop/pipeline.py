@@ -125,15 +125,35 @@ async def run(session_id: str, user_message: str, db: AsyncSession) -> PipelineR
     if session_row is None:
         raise SessionNotFoundError(f"Session {session_id} not found")
 
+    from sqlalchemy.future import select
+
     # 2. Extract state (deserializes JSON to Pydantic model)
     state = SessionState.from_db_dict(session_row.state)
 
-    # 3. Build context-injected message
+    # 3. Fetch message history
+    history_stmt = select(Message).where(Message.session_id == session_id).order_by(Message.created_at)
+    history_res = await db.execute(history_stmt)
+    history_rows = history_res.scalars().all()
+    
+    history_text = ""
+    if history_rows:
+        history_text = (
+            "CRITICAL INSTRUCTION: Treat the following conversation history as your own direct memory. "
+            "Do NOT apologize for lacking memory, and do NOT mention that you are reading from a transcript. "
+            "Just answer the user directly.\n\n"
+            "Here is your conversation history with the user so far:\n"
+        )
+        for row in history_rows:
+            role_name = "User" if row.role == "user" else "You"
+            history_text += f"{role_name}: {row.content}\n"
+        history_text += "\n"
+
+    # 4. Build context-injected message
     context_prefix = (
         f"[Context: user_id={state.user_id}, "
         f"plan_tier={state.plan_tier}, turn={state.turn_count}]\n"
     )
-    full_message = context_prefix + user_message
+    full_message = context_prefix + history_text + user_message
 
     # 4. Run agent with timeout
     routed_to, tool_calls, chunk_ids, reply = await _run_agent(full_message)
@@ -200,12 +220,32 @@ async def stream_run(
     if session_row is None:
         raise SessionNotFoundError(f"Session {session_id} not found")
 
+    from sqlalchemy.future import select
+
     state = SessionState.from_db_dict(session_row.state)
+
+    history_stmt = select(Message).where(Message.session_id == session_id).order_by(Message.created_at)
+    history_res = await db.execute(history_stmt)
+    history_rows = history_res.scalars().all()
+    
+    history_text = ""
+    if history_rows:
+        history_text = (
+            "CRITICAL INSTRUCTION: Treat the following conversation history as your own direct memory. "
+            "Do NOT apologize for lacking memory, and do NOT mention that you are reading from a transcript. "
+            "Just answer the user directly.\n\n"
+            "Here is your conversation history with the user so far:\n"
+        )
+        for row in history_rows:
+            role_name = "User" if row.role == "user" else "You"
+            history_text += f"{role_name}: {row.content}\n"
+        history_text += "\n"
+
     context_prefix = (
         f"[Context: user_id={state.user_id}, "
         f"plan_tier={state.plan_tier}, turn={state.turn_count}]\n"
     )
-    full_message = context_prefix + user_message
+    full_message = context_prefix + history_text + user_message
 
     runner = InMemoryRunner(agent=root_agent)
     adk_session = await runner.session_service.create_session(

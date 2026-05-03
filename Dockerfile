@@ -21,4 +21,4 @@ RUN uv run python -m app.rag.ingest --path docs/
 EXPOSE 8000
 
 # Start the application
-CMD ["uv", "run", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "-c", "uv run uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

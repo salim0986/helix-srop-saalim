@@ -95,21 +95,43 @@ def make_chunk_id(filepath: str, index: int) -> str:
 
 async def embed_texts(texts: list[str], task_type: str) -> list[list[float]]:
     """
-    Embed texts using a local sentence-transformers model.
-
-    The `task_type` parameter is accepted for API compatibility with callers
-    (e.g. search_docs uses 'retrieval_query') but is not used by this backend —
-    all-MiniLM-L6-v2 produces the same representation regardless of task type.
+    Embed texts using Google's text-embedding-004 as primary,
+    with local sentence-transformers as a safe fallback.
     """
     if not texts:
         return []
 
-    def _embed() -> list[list[float]]:
-        model = _get_embed_model()
-        vectors = model.encode(texts, convert_to_numpy=True)
-        return [v.tolist() for v in vectors]
+    try:
+        # Try primary Google embedder first
+        from google import genai
+        import os
 
-    return await asyncio.to_thread(_embed)
+        # We assume GOOGLE_API_KEY is available in the environment 
+        # (already handled by settings.py injection)
+        client = genai.Client()
+        
+        def _google_embed():
+            # The python SDK requires us to pass texts and specify the model
+            # task_type maps to Google's task types: RETRIEVAL_QUERY or RETRIEVAL_DOCUMENT
+            g_task_type = "RETRIEVAL_QUERY" if task_type == "retrieval_query" else "RETRIEVAL_DOCUMENT"
+            result = client.models.embed_content(
+                model='text-embedding-004',
+                contents=texts,
+                config={'task_type': g_task_type}
+            )
+            return [emb.values for emb in result.embeddings]
+            
+        return await asyncio.to_thread(_google_embed)
+
+    except Exception as e:
+        print(f"Google Embedder failed ({e}), falling back to local SentenceTransformer...")
+        # Fallback to local model
+        def _local_embed() -> list[list[float]]:
+            model = _get_embed_model()
+            vectors = model.encode(texts, convert_to_numpy=True)
+            return [v.tolist() for v in vectors]
+
+        return await asyncio.to_thread(_local_embed)
 
 
 async def run_ingest(docs_path: Path):

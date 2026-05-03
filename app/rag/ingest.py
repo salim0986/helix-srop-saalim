@@ -14,21 +14,20 @@ from pathlib import Path
 
 import chromadb
 import yaml
-from sentence_transformers import SentenceTransformer
+from fastembed import TextEmbedding
 
 from app.settings import settings
 
 # Module-level singleton — loaded once, reused for every call.
-# all-MiniLM-L6-v2: 384-dim, 22 MB on disk, runs on CPU, no API key required.
-# Chosen over google text-embedding-004 because it has no rate limits and works
-# fully offline — ideal for this assignment (docs/rag-guide.md: "justify choice").
-_EMBED_MODEL: SentenceTransformer | None = None
+# all-MiniLM-L6-v2: 384-dim, ONNX-based via fastembed (no PyTorch/CUDA required).
+# Uses ~120MB RAM vs ~1.5GB for the PyTorch sentence-transformers version.
+_EMBED_MODEL: TextEmbedding | None = None
 
 
-def _get_embed_model() -> SentenceTransformer:
+def _get_embed_model() -> TextEmbedding:
     global _EMBED_MODEL
     if _EMBED_MODEL is None:
-        _EMBED_MODEL = SentenceTransformer("all-MiniLM-L6-v2")
+        _EMBED_MODEL = TextEmbedding(model_name="sentence-transformers/all-MiniLM-L6-v2")
     return _EMBED_MODEL
 
 
@@ -124,11 +123,11 @@ async def embed_texts(texts: list[str], task_type: str) -> list[list[float]]:
         return await asyncio.to_thread(_google_embed)
 
     except Exception as e:
-        print(f"Google Embedder failed ({e}), falling back to local SentenceTransformer...")
-        # Fallback to local model
+        print(f"Google Embedder failed ({e}), falling back to local fastembed...")
+        # Fallback: fastembed uses ONNX runtime — no PyTorch/CUDA needed (~120MB RAM).
         def _local_embed() -> list[list[float]]:
             model = _get_embed_model()
-            vectors = model.encode(texts, convert_to_numpy=True)
+            vectors = list(model.embed(texts))
             return [v.tolist() for v in vectors]
 
         return await asyncio.to_thread(_local_embed)

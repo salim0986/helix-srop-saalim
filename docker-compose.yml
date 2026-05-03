@@ -1,0 +1,15 @@
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      - GOOGLE_API_KEY=${GOOGLE_API_KEY}
+      - APP_ENV=production
+      - LOG_LEVEL=INFO
+      - DATABASE_URL=sqlite+aiosqlite:///./helix_srop.db
+      - CHROMA_PERSIST_DIR=./chroma_db
+      - ADK_MODEL=gemini-2.0-flash
+    volumes:
+      # Mount the database to the host so state persists across container restarts
+      - ./helix_srop.db:/app/helix_srop.db

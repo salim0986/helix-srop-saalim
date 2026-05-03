@@ -90,5 +90,5 @@ I chose **ChromaDB** because it provides local, persistent vector storage out-of
 - [x] E3: Streaming SSE
 - [ ] E4: Reranking
 - [ ] E5: Guardrails
-- [ ] E6: Docker
+- [x] E6: Docker
 - [ ] E7: Eval harness

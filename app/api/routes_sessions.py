@@ -1,6 +1,7 @@
 """
 POST /v1/sessions — create a session.
 """
+
 import uuid
 from typing import Literal
 
@@ -43,7 +44,7 @@ async def create_session(
     # 2. Create Session with initial state
     session_id = str(uuid.uuid4())
     initial_state = SessionState(user_id=body.user_id, plan_tier=body.plan_tier)
-    
+
     session_row = Session(
         session_id=session_id,
         user_id=body.user_id,

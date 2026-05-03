@@ -1,13 +1,14 @@
 """
 GET /v1/traces/{trace_id} — return the structured trace for one pipeline turn.
 """
+
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.session import get_db
-from app.db.models import AgentTrace
 from app.api.errors import TraceNotFoundError
+from app.db.models import AgentTrace
+from app.db.session import get_db
 
 router = APIRouter(tags=["traces"])
 
@@ -36,7 +37,7 @@ async def get_trace(
     trace = await db.get(AgentTrace, trace_id)
     if not trace:
         raise TraceNotFoundError(f"Trace {trace_id} not found")
-        
+
     return TraceResponse(
         trace_id=trace.trace_id,
         session_id=trace.session_id,

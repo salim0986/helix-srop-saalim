@@ -4,12 +4,14 @@ Typed exceptions and RFC 7807 problem detail responses.
 Add FastAPI exception handlers in main.py:
     app.add_exception_handler(HelixError, helix_error_handler)
 """
+
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
 
 class HelixError(Exception):
     """Base for all domain errors. Carries a stable error code."""
+
     status_code: int = 500
     error_code: str = "INTERNAL_ERROR"
 

@@ -4,6 +4,7 @@ Structured logging setup.
 All log lines must include session_id, trace_id, user_id when available.
 Use structlog's context vars for request-scoped fields.
 """
+
 import logging
 import sys
 

@@ -2,6 +2,7 @@
 Integration tests — exercise the full SROP pipeline.
 LLM mocked at the ADK boundary (not at the HTTP layer).
 """
+
 import pytest
 
 
@@ -32,7 +33,9 @@ async def test_knowledge_query_routes_correctly(client, mock_adk):
     session_id = sess.json()["session_id"]
 
     # Turn 1 — knowledge query
-    r1 = await client.post(f"/v1/chat/{session_id}", json={"content": "How do I rotate a deploy key?"})
+    r1 = await client.post(
+        f"/v1/chat/{session_id}", json={"content": "How do I rotate a deploy key?"}
+    )
     assert r1.status_code == 200
     assert r1.json()["routed_to"] == "knowledge"
     trace_id = r1.json()["trace_id"]

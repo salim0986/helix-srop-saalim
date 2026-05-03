@@ -1,11 +1,11 @@
 """
 Knowledge Agent.
 """
+
 from google.adk.agents import LlmAgent
 
 from app.agents.tools.search_docs import search_docs
 from app.settings import settings
-
 
 KNOWLEDGE_INSTRUCTION = """
 You are the Helix product knowledge agent.

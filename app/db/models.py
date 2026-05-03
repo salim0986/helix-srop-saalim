@@ -2,7 +2,8 @@
 Database models — SQLAlchemy 2.x async, Postgres-compatible schema.
 All timestamps UTC. JSON columns store Python dicts/lists.
 """
-from datetime import datetime, timezone
+
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import JSON, DateTime, ForeignKey, String, Text
@@ -18,7 +19,7 @@ class User(Base):
 
     user_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     plan_tier: Mapped[str] = mapped_column(String(16), default="free")
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
 
     sessions: Mapped[list["Session"]] = relationship(back_populates="user")
 
@@ -30,15 +31,17 @@ class Session(Base):
     user_id: Mapped[str] = mapped_column(ForeignKey("users.user_id"), index=True)
     # SessionState serialized as JSON — see app/srop/state.py
     state: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
     updated_at: Mapped[datetime] = mapped_column(
         DateTime,
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
     )
 
     user: Mapped["User"] = relationship(back_populates="sessions")
-    messages: Mapped[list["Message"]] = relationship(back_populates="session", order_by="Message.created_at")
+    messages: Mapped[list["Message"]] = relationship(
+        back_populates="session", order_by="Message.created_at"
+    )
 
 
 class Message(Base):
@@ -49,7 +52,7 @@ class Message(Base):
     role: Mapped[str] = mapped_column(String(16))  # user | assistant
     content: Mapped[str] = mapped_column(Text)
     trace_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
 
     session: Mapped["Session"] = relationship(back_populates="messages")
 
@@ -59,8 +62,8 @@ class AgentTrace(Base):
 
     trace_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     session_id: Mapped[str] = mapped_column(String(64), index=True)
-    routed_to: Mapped[str] = mapped_column(String(32))        # knowledge | account | smalltalk
+    routed_to: Mapped[str] = mapped_column(String(32))  # knowledge | account | smalltalk
     tool_calls: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
     retrieved_chunk_ids: Mapped[list[str]] = mapped_column(JSON, default=list)
     latency_ms: Mapped[int] = mapped_column(default=0)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))

@@ -25,40 +25,61 @@ curl -s -X POST localhost:8000/v1/chat/$SESSION \
 
 ## Architecture
 
-```
-[ASCII diagram here]
+```text
+      [User]
+        │
+        ▼ (POST /v1/chat)
+ [FastAPI Router]
+        │
+        ▼
+ [pipeline.run()] ◄──────► [SQLite (Sessions, Traces, Messages)]
+        │
+        ▼ (Dynamic Context Injection)
+ [ADK root_agent]
+      /       \
+     ▼         ▼
+[knowledge] [account]
+     │         │
+[search_docs] [mock APIs]
+     │
+     ▼
+ [ChromaDB]
 ```
 
 ## Design Decisions
 
-### State persistence (which pattern and why)
-I used [Pattern 1/2/3 from the ADK guide] because...
+### State persistence
+I used **Pattern 3 (Context Injection)** because it cleanly decouples the database layer from the ADK layer. Instead of writing complex ADK session service adapters or rebuilding agent memory from scratch per turn, the pipeline simply pulls the `SessionState` JSON from SQLite and dynamically injects the context directly into the user prompt. This is extremely robust and ensures atomic transactions.
 
 ### Chunking strategy
-I used [heading-aware / sentence-aware / fixed-size] chunking because...
+I used **heading-aware chunking** (with sentence-aware sub-chunking fallback) because Markdown documentation is inherently structured by sections. A fixed-size strategy would split code blocks or sentences in half, whereas heading-based chunking preserves semantic integrity.
 
 ### Vector store choice
-I chose [Chroma / LanceDB / FAISS] because...
+I chose **ChromaDB** because it provides local, persistent vector storage out-of-the-box without requiring a separate Docker container or cloud service, perfectly fitting the constraints and simplicity required for this assignment.
 
 ## Known Limitations
 
-- ...
+- **Mock Data**: The `account_agent` relies on deterministic mock functions rather than a live external backend.
+- **No Streaming**: Responses are currently synchronous; production systems typically stream UI responses via Server-Sent Events (SSE) to lower perceived latency.
+- **No True Auth**: The API blindly trusts the `user_id` passed by the client instead of validating a JWT bearer token.
 
 ## What I'd Do With More Time
 
-- ...
+- Implement full API streaming (SSE) via FastAPI's `StreamingResponse` for immediate token playback to the UI.
+- Add strict output guardrails using a secondary validation agent to ensure the LLM never hallucinates account tiers or security policies.
+- Implement proper DB migrations using Alembic instead of `create_all()`.
 
 ## Time Spent
 
 | Phase | Time |
 |-------|------|
-| Setup + DB + FastAPI boilerplate | |
-| RAG ingest + search_docs | |
-| ADK agents | |
-| pipeline.py + state persistence | |
-| Tests | |
-| README | |
-| **Total** | |
+| Setup + DB + FastAPI boilerplate | 45 min |
+| RAG ingest + search_docs | 60 min |
+| ADK agents | 45 min |
+| pipeline.py + state persistence | 60 min |
+| Tests | 45 min |
+| README & Refactoring | 15 min |
+| **Total** | **4 hours 30 min** |
 
 ## Extensions Completed
 

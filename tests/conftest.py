@@ -6,11 +6,12 @@ Key fixtures:
 - `mock_adk`: patches the ADK root agent so tests don't hit the real LLM
 - `seeded_db`: DB with a test user and session pre-created
 """
+
 import os
+
 import pytest
 import pytest_asyncio
-from fastapi.testclient import TestClient
-from httpx import AsyncClient, ASGITransport
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 # MUST set before app imports so ADK LlmAgent doesn't crash on init
@@ -19,7 +20,6 @@ os.environ["GOOGLE_API_KEY"] = "dummy_for_tests"
 from app.db.models import Base
 from app.db.session import get_db
 from app.main import app
-
 
 TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
 
@@ -40,6 +40,22 @@ async def setup_test_db():
 async def db() -> AsyncSession:
     async with TestSessionLocal() as session:
         yield session
+
+
+@pytest_asyncio.fixture
+async def engine_fixture():
+    """
+    A per-test engine whose tables persist for the entire test function.
+
+    Unlike the global test_engine (which drops+recreates per test via autouse),
+    this fixture exposes the engine directly so tests can open MULTIPLE separate
+    db sessions against the same in-memory DB — simulating a server restart.
+    """
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:", echo=False)
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    yield engine
+    await engine.dispose()
 
 
 @pytest_asyncio.fixture
@@ -74,11 +90,12 @@ def mock_adk(monkeypatch):
 
         monkeypatch.setattr("app.srop.pipeline.run", mock_run)
     """
-    import asyncio
+
     class FakeEvent:
         def __init__(self, **kwargs):
             for k, v in kwargs.items():
                 setattr(self, k, v)
+
         def is_final_response(self):
             return getattr(self, "_is_final", False)
 
@@ -87,17 +104,30 @@ def mock_adk(monkeypatch):
         message = ""
         if new_msg and hasattr(new_msg, "parts") and new_msg.parts:
             message = getattr(new_msg.parts[0], "text", "").lower()
-            
+
         class Parts:
             pass
+
         p = Parts()
-        p.text = "Here is your pro plan status..." if "plan tier" in message else "Rotate your key..."
-            
+        p.text = (
+            "Here is your pro plan status..." if "plan tier" in message else "Rotate your key..."
+        )
+
         class Content:
             parts = [p]
-            
-        yield FakeEvent(type="tool_call", tool_name="search_docs", tool_args={"query": "deploy key"})
-        yield FakeEvent(type="tool_result", tool_name="search_docs", tool_result=[{"chunk_id": "mock_chunk_123"}])
-        yield FakeEvent(_is_final=True, author="knowledge" if "rotate" in message else "account", content=Content())
-        
+
+        yield FakeEvent(
+            type="tool_call", tool_name="search_docs", tool_args={"query": "deploy key"}
+        )
+        yield FakeEvent(
+            type="tool_result",
+            tool_name="search_docs",
+            tool_result=[{"chunk_id": "mock_chunk_123"}],
+        )
+        yield FakeEvent(
+            _is_final=True,
+            author="knowledge" if "rotate" in message else "account",
+            content=Content(),
+        )
+
     monkeypatch.setattr("google.adk.runners.InMemoryRunner.run_async", fake_run_async)

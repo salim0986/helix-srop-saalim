@@ -2,6 +2,7 @@
 Account tools — used by AccountAgent.
 Mock implementations for SROP assignment.
 """
+
 from dataclasses import dataclass
 from typing import Literal
 
@@ -25,7 +26,7 @@ class AccountStatus:
 async def get_recent_builds(user_id: str, limit: int = 5) -> list[BuildSummary]:
     """
     Return the N most recent CI builds for the user. Returns newest first.
-    
+
     Args:
         user_id: The ID of the user requesting build information.
         limit: The maximum number of builds to return.
@@ -33,21 +34,20 @@ async def get_recent_builds(user_id: str, limit: int = 5) -> list[BuildSummary]:
     # Deterministic mock data for testing
     return [
         BuildSummary(build_id="b_1001", status="success", branch="main", duration_seconds=120),
-        BuildSummary(build_id="b_1002", status="failure", branch="feature/new-ui", duration_seconds=45),
+        BuildSummary(
+            build_id="b_1002", status="failure", branch="feature/new-ui", duration_seconds=45
+        ),
     ][:limit]
 
 
 async def get_account_status(user_id: str) -> AccountStatus:
     """
     Return current account plan, concurrency limits, and storage usage.
-    
+
     Args:
         user_id: The ID of the user requesting account status.
     """
     # Deterministic mock data for testing
     return AccountStatus(
-        plan_tier="pro",
-        active_concurrency=2,
-        max_concurrency=10,
-        storage_used_gb=4.5
+        plan_tier="pro", active_concurrency=2, max_concurrency=10, storage_used_gb=4.5
     )

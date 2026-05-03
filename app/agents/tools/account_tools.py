@@ -1,52 +1,53 @@
 """
 Account tools — used by AccountAgent.
-
-These tools query the DB for user-specific data.
-Mock data is acceptable for the take-home; the integration matters.
-
-TODO for candidate: implement these tools.
+Mock implementations for SROP assignment.
 """
 from dataclasses import dataclass
-from datetime import datetime
+from typing import Literal
 
 
 @dataclass
 class BuildSummary:
     build_id: str
-    pipeline: str
-    status: str  # passed | failed | cancelled
+    status: Literal["success", "failure", "running"]
     branch: str
-    started_at: datetime
     duration_seconds: int
 
 
 @dataclass
 class AccountStatus:
-    user_id: str
     plan_tier: str
-    concurrent_builds_used: int
-    concurrent_builds_limit: int
+    active_concurrency: int
+    max_concurrency: int
     storage_used_gb: float
-    storage_limit_gb: float
 
 
 async def get_recent_builds(user_id: str, limit: int = 5) -> list[BuildSummary]:
     """
-    Return the most recent builds for a user, newest first.
-
-    For the take-home: returning mock/seeded data is fine.
-    The key evaluation point is that this is wired as an ADK tool
-    and the agent correctly invokes it when the user asks about builds.
+    Return the N most recent CI builds for the user. Returns newest first.
+    
+    Args:
+        user_id: The ID of the user requesting build information.
+        limit: The maximum number of builds to return.
     """
-    # TODO: implement — query DB or return mock data
-    raise NotImplementedError("Implement get_recent_builds()")
+    # Deterministic mock data for testing
+    return [
+        BuildSummary(build_id="b_1001", status="success", branch="main", duration_seconds=120),
+        BuildSummary(build_id="b_1002", status="failure", branch="feature/new-ui", duration_seconds=45),
+    ][:limit]
 
 
 async def get_account_status(user_id: str) -> AccountStatus:
     """
-    Return current account status (plan, usage limits).
-
-    For the take-home: mock data is fine.
+    Return current account plan, concurrency limits, and storage usage.
+    
+    Args:
+        user_id: The ID of the user requesting account status.
     """
-    # TODO: implement
-    raise NotImplementedError("Implement get_account_status()")
+    # Deterministic mock data for testing
+    return AccountStatus(
+        plan_tier="pro",
+        active_concurrency=2,
+        max_concurrency=10,
+        storage_used_gb=4.5
+    )

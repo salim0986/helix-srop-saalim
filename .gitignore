@@ -1,1 +1,21 @@
+# OS
 .DS_Store
+
+# Secrets — NEVER commit
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+*.egg-info/
+
+# Project artifacts
+helix_srop.db
+chroma_db/
+
+# IDE
+.agents
+.vscode/
+.idea/

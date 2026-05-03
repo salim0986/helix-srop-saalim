@@ -15,7 +15,8 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 # MUST set before app imports so ADK LlmAgent doesn't crash on init
-os.environ["GOOGLE_API_KEY"] = "dummy_for_tests"
+if not os.environ.get("RUNNING_E2E"):
+    os.environ["GOOGLE_API_KEY"] = "dummy_for_tests"
 
 from app.db.models import Base
 from app.db.session import get_db

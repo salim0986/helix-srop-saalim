@@ -63,27 +63,3 @@ class TestRAGIngestHelpers:
         assert id1 == id2
         assert id1 != id3
 
-    @pytest.mark.asyncio
-    async def test_embed_texts_retry_on_resource_exhausted(self, monkeypatch):
-        # We mock the genai API to raise ResourceExhausted once, then succeed
-        from google.api_core.exceptions import ResourceExhausted
-
-        call_count = 0
-
-        async def mock_embed(*args, **kwargs):
-            nonlocal call_count
-            call_count += 1
-            if call_count == 1:
-                raise ResourceExhausted("Rate limited!")
-            return [[0.1, 0.2, 0.3]]
-
-        monkeypatch.setattr(ingest, "_call_embed_api", mock_embed)
-
-        async def fast_sleep(x):
-            pass
-
-        monkeypatch.setattr("asyncio.sleep", fast_sleep)
-
-        result = await ingest.embed_texts(["test text"], "retrieval_document")
-        assert call_count == 2
-        assert result == [[0.1, 0.2, 0.3]]

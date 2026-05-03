@@ -52,9 +52,13 @@ async def _collect_events(response, tool_calls, chunk_ids) -> tuple[str, str]:
     routed_to = "smalltalk"
     reply = ""
     async for event in response:
-        if hasattr(event, "type") and event.type == "tool_call":
+        # Extract tool calls safely (works for both real ADK events and FakeEvent mock)
+        if hasattr(event, "get_function_calls"):
+            for fc in event.get_function_calls():
+                tool_calls.append({"tool_name": fc.name, "args": dict(fc.args) if fc.args else {}})
+        elif hasattr(event, "type") and event.type == "tool_call":
             tool_calls.append(
-                {"tool_name": event.tool_name, "args": getattr(event, "tool_args", {})}
+                {"tool_name": getattr(event, "tool_name", ""), "args": getattr(event, "tool_args", {})}
             )
 
         if hasattr(event, "type") and event.type == "tool_result":
@@ -70,12 +74,19 @@ async def _collect_events(response, tool_calls, chunk_ids) -> tuple[str, str]:
         # When ADK indicates this is the final turn response
         if hasattr(event, "is_final_response") and event.is_final_response():
             routed_to = getattr(event, "author", "smalltalk") or "smalltalk"
+            if routed_to == "srop_root":
+                if any(tc.get("tool_name") == "knowledge_agent" for tc in tool_calls):
+                    routed_to = "knowledge"
+                elif any(tc.get("tool_name") == "account_agent" for tc in tool_calls):
+                    routed_to = "account"
+                else:
+                    routed_to = "smalltalk"
             if (
                 hasattr(event, "content")
                 and hasattr(event.content, "parts")
                 and event.content.parts
             ):
-                reply = event.content.parts[0].text
+                reply += event.content.parts[0].text
     return routed_to, reply
 
 
@@ -216,18 +227,19 @@ async def stream_run(
             new_message=Content(role="user", parts=[Part.from_text(text=full_message)]),
         )
 
-        sse_lines: list[str] = []
-
-        async def _collect():
-            nonlocal routed_to, reply
+        async with asyncio.timeout(settings.llm_timeout_seconds):
             async for event in response:
-                if hasattr(event, "type") and event.type == "tool_call":
+                if hasattr(event, "get_function_calls"):
+                    for fc in event.get_function_calls():
+                        name = fc.name
+                        tool_calls.append({"tool_name": name, "args": dict(fc.args) if fc.args else {}})
+                        yield f"data: {json.dumps({'type': 'tool_call', 'tool': name})}\n\n"
+                        
+                elif hasattr(event, "type") and event.type == "tool_call":
                     tool_calls.append(
                         {"tool_name": event.tool_name, "args": getattr(event, "tool_args", {})}
                     )
-                    sse_lines.append(
-                        f"data: {json.dumps({'type': 'tool_call', 'tool': event.tool_name})}\n\n"
-                    )
+                    yield f"data: {json.dumps({'type': 'tool_call', 'tool': getattr(event, 'tool_name', '')})}\n\n"
 
                 if hasattr(event, "type") and event.type == "tool_result":
                     if getattr(event, "tool_name", "") == "search_docs":
@@ -241,27 +253,34 @@ async def stream_run(
 
                 if hasattr(event, "is_final_response") and event.is_final_response():
                     routed_to = getattr(event, "author", "smalltalk") or "smalltalk"
+                    if routed_to == "srop_root":
+                        if any(tc.get("tool_name") == "knowledge_agent" for tc in tool_calls):
+                            routed_to = "knowledge"
+                        elif any(tc.get("tool_name") == "account_agent" for tc in tool_calls):
+                            routed_to = "account"
+                        else:
+                            routed_to = "smalltalk"
                     if (
                         hasattr(event, "content")
                         and hasattr(event.content, "parts")
                         and event.content.parts
                     ):
-                        reply = event.content.parts[0].text
-                        sse_lines.append(
-                            f"data: {json.dumps({'type': 'message', 'content': reply})}\n\n"
-                        )
-
-        await asyncio.wait_for(_collect(), timeout=settings.llm_timeout_seconds)
+                        chunk = event.content.parts[0].text
+                        reply += chunk
+                        yield f"data: {json.dumps({'type': 'message', 'content': chunk})}\n\n"
 
     except TimeoutError:
         timed_out = True
         yield f"data: {json.dumps({'type': 'error', 'message': 'Upstream LLM Timeout'})}\n\n"
+    except Exception as e:
+        timed_out = True
+        error_msg = str(e)
+        if "RESOURCE_EXHAUSTED" in error_msg or "429" in error_msg:
+            error_msg = "Upstream LLM Rate Limit Exceeded."
+        yield f"data: {json.dumps({'type': 'error', 'message': error_msg})}\n\n"
 
     if timed_out:
         return
-
-    for line in sse_lines:
-        yield line
 
     if routed_to == "srop_root":
         routed_to = "smalltalk"

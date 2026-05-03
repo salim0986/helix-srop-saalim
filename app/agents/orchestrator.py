@@ -28,8 +28,11 @@ Intent → tool:
 - Their account, builds, status, usage → account_agent
 - Greetings or off-topic → respond directly, no tool call
 
-Always call a tool when intent matches. Never answer knowledge or account questions yourself.
-User context will be in the system message — use it.
+Always route the user to the correct specialist tool based on their intent.
+User context will be in the system message (e.g. [Context: user_id=...]).
+When calling a sub-agent tool, you MUST pass the entire [Context: ...] block verbatim inside the `query` argument along with the user's question, so the sub-agent knows the user_id.
+
+When a sub-agent returns a result, you must synthesize and relay that information back to the user in a helpful, conversational manner. You are the concierge representing Helix Support.
 """
 
 knowledge_tool = AgentTool(agent=knowledge_agent)

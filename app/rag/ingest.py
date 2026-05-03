@@ -14,10 +14,22 @@ from pathlib import Path
 
 import chromadb
 import yaml
-from google import genai
-from google.api_core.exceptions import ResourceExhausted
+from sentence_transformers import SentenceTransformer
 
 from app.settings import settings
+
+# Module-level singleton — loaded once, reused for every call.
+# all-MiniLM-L6-v2: 384-dim, 22 MB on disk, runs on CPU, no API key required.
+# Chosen over google text-embedding-004 because it has no rate limits and works
+# fully offline — ideal for this assignment (docs/rag-guide.md: "justify choice").
+_EMBED_MODEL: SentenceTransformer | None = None
+
+
+def _get_embed_model() -> SentenceTransformer:
+    global _EMBED_MODEL
+    if _EMBED_MODEL is None:
+        _EMBED_MODEL = SentenceTransformer("all-MiniLM-L6-v2")
+    return _EMBED_MODEL
 
 
 def extract_frontmatter(text: str) -> tuple[dict, str]:
@@ -81,37 +93,23 @@ def make_chunk_id(filepath: str, index: int) -> str:
     return f"chunk_{hash_hex}"
 
 
-async def _call_embed_api(
-    client: genai.Client, texts: list[str], task_type: str
-) -> list[list[float]]:
-    """Raw call to Google API, separated for easier mocking."""
-
-    # Run the sync genai client in a thread
-    def _embed():
-        result = client.models.embed_content(
-            model="text-embedding-004",
-            contents=texts,
-            config=genai.types.EmbedContentConfig(task_type=task_type),
-        )
-        # return list of lists
-        return [item.values for item in result.embeddings]
-
-    return await asyncio.to_thread(_embed)
-
-
 async def embed_texts(texts: list[str], task_type: str) -> list[list[float]]:
-    """Embed texts with text-embedding-004, handles rate limiting."""
+    """
+    Embed texts using a local sentence-transformers model.
+
+    The `task_type` parameter is accepted for API compatibility with callers
+    (e.g. search_docs uses 'retrieval_query') but is not used by this backend —
+    all-MiniLM-L6-v2 produces the same representation regardless of task type.
+    """
     if not texts:
         return []
 
-    client = genai.Client(api_key=settings.google_api_key)
+    def _embed() -> list[list[float]]:
+        model = _get_embed_model()
+        vectors = model.encode(texts, convert_to_numpy=True)
+        return [v.tolist() for v in vectors]
 
-    try:
-        return await _call_embed_api(client, texts, task_type)
-    except ResourceExhausted:
-        print("Rate limit hit, sleeping 2s before retry...")
-        await asyncio.sleep(2)
-        return await _call_embed_api(client, texts, task_type)
+    return await asyncio.to_thread(_embed)
 
 
 async def run_ingest(docs_path: Path):

@@ -18,4 +18,8 @@ class Settings(BaseSettings):
     tool_timeout_seconds: int = 10
 
 
+import os
+
 settings = Settings()
+if settings.google_api_key:
+    os.environ["GOOGLE_API_KEY"] = settings.google_api_key
